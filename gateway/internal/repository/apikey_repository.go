@@ -110,7 +110,7 @@ func (r *APIKeyRepository) Get(ctx context.Context, orgID, id uuid.UUID) (*domai
 	return &key, nil
 }
 
-// GetByHash retrieves an API key by its hash (for authentication).
+// GetByHash returns revoked records too so auth can distinguish them from unknown demo keys.
 func (r *APIKeyRepository) GetByHash(ctx context.Context, rawKey string) (*domain.APIKey, error) {
 	if r.db == nil {
 		return nil, nil
@@ -124,7 +124,7 @@ func (r *APIKeyRepository) GetByHash(ctx context.Context, rawKey string) (*domai
 			   permissions, rate_limit, expires_at, last_used_at,
 			   created_at, created_by, revoked, revoked_at
 		FROM api_keys
-		WHERE key_hash = $1 AND revoked = false`
+		WHERE key_hash = $1`
 
 	var key domain.APIKey
 	var teamID sql.NullString

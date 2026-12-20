@@ -84,7 +84,7 @@ func New(deps Dependencies) http.Handler {
 		// MCP routes (require authentication)
 		r.Route("/mcp/{server}", func(r chi.Router) {
 			r.Use(middleware.Auth(deps.AuthStore, deps.Logger))        // Authentication
-			r.Use(middleware.RateLimit(deps.RateLimiter, deps.Logger)) // Rate limiting
+			r.Use(middleware.RateLimit(deps.RateLimiter, deps.Logger, deps.Config.RateLimit.DefaultRPM))
 			if deps.InjectionDetector != nil {
 				r.Use(middleware.Injection(deps.InjectionDetector, deps.Logger)) // Prompt injection detection
 			}

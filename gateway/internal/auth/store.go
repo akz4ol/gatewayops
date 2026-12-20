@@ -5,16 +5,14 @@ import (
 	"context"
 	cryptoRand "crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/akz4ol/gatewayops/gateway/internal/domain"
 	"github.com/akz4ol/gatewayops/gateway/internal/middleware"
 	"github.com/google/uuid"
-	"github.com/rs/zerolog"
 )
 
 var (
@@ -23,99 +21,58 @@ var (
 	ErrRevokedKey = errors.New("API key has been revoked")
 )
 
-// Store implements middleware.AuthStore for API key validation.
+// KeyLookup supplies the identity and quota persisted at key creation.
+type KeyLookup interface {
+	GetByHash(context.Context, string) (*domain.APIKey, error)
+}
+
 type Store struct {
-	db     *sql.DB
-	logger zerolog.Logger
-	cache  *keyCache
+	keys     KeyLookup
+	demoMode bool
 }
 
-// keyCache provides in-memory caching of validated keys.
-type keyCache struct {
-	mu    sync.RWMutex
-	items map[string]*cacheItem
-	ttl   time.Duration
+func NewStore(keys KeyLookup, demoMode bool) *Store {
+	return &Store{keys: keys, demoMode: demoMode}
 }
 
-type cacheItem struct {
-	info      *middleware.AuthInfo
-	expiresAt time.Time
-}
-
-// NewStore creates a new auth store.
-func NewStore(db *sql.DB, logger zerolog.Logger) *Store {
-	return &Store{
-		db:     db,
-		logger: logger,
-		cache: &keyCache{
-			items: make(map[string]*cacheItem),
-			ttl:   5 * time.Minute,
-		},
-	}
-}
-
-// ValidateAPIKey validates an API key and returns auth info.
-// In demo mode, returns mock auth info for any key starting with "gwo_".
+// ValidateAPIKey resolves the quota on every request so edits apply immediately.
 func (s *Store) ValidateAPIKey(ctx context.Context, apiKey string) (*middleware.AuthInfo, error) {
-	// Demo mode: accept any key starting with "gwo_"
-	if strings.HasPrefix(apiKey, "gwo_") {
-		s.logger.Debug().Str("key_prefix", apiKey[:12]).Msg("Demo mode: API key accepted")
+	key, err := s.keys.GetByHash(ctx, apiKey)
+	if err != nil {
+		return nil, err
+	}
+	if key == nil {
+		if !s.demoMode || !strings.HasPrefix(apiKey, "gwo_") {
+			return nil, ErrInvalidKey
+		}
+		// Synthetic demo keys have no database ID. Never use the raw secret as a bucket name.
 		return &middleware.AuthInfo{
-			KeyID:       "demo-key",
-			APIKeyID:    uuid.New(),
+			KeyID: "demo-" + hashKey(apiKey), APIKeyID: uuid.New(),
 			OrgID:       uuid.MustParse("00000000-0000-0000-0000-000000000001"),
 			UserID:      uuid.MustParse("00000000-0000-0000-0000-000000000002"),
-			Environment: "demo",
-			Permissions: []string{"*"},
-			RateLimit:   1000,
+			Environment: "demo", Permissions: []string{"*"},
 		}, nil
 	}
-
-	return nil, ErrInvalidKey
+	if key.Revoked {
+		return nil, ErrRevokedKey
+	}
+	if key.ExpiresAt != nil && !time.Now().Before(*key.ExpiresAt) {
+		return nil, ErrExpiredKey
+	}
+	info := &middleware.AuthInfo{
+		KeyID: key.ID.String(), APIKeyID: key.ID, OrgID: key.OrgID, UserID: key.CreatedBy,
+		Environment: key.Environment, Permissions: key.Permissions, RateLimit: key.RateLimit,
+	}
+	if key.TeamID != nil {
+		info.TeamID = *key.TeamID
+	}
+	return info, nil
 }
 
-// hashKey creates a SHA-256 hash of the API key for cache lookup.
+// hashKey creates a SHA-256 hash of the API key for stable key identification.
 func hashKey(key string) string {
 	h := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(h[:])
-}
-
-// extractKeyPrefix extracts the prefix portion of an API key.
-func extractKeyPrefix(key string) string {
-	parts := strings.SplitN(key, "_", 3)
-	if len(parts) != 3 {
-		return ""
-	}
-	if len(parts[2]) < 8 {
-		return ""
-	}
-	return parts[0] + "_" + parts[1] + "_" + parts[2][:8]
-}
-
-// Cache methods
-
-func (c *keyCache) get(keyHash string) *middleware.AuthInfo {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	item, ok := c.items[keyHash]
-	if !ok {
-		return nil
-	}
-	if time.Now().After(item.expiresAt) {
-		return nil
-	}
-	return item.info
-}
-
-func (c *keyCache) set(keyHash string, info *middleware.AuthInfo) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	c.items[keyHash] = &cacheItem{
-		info:      info,
-		expiresAt: time.Now().Add(c.ttl),
-	}
 }
 
 // GenerateAPIKey generates a new API key.

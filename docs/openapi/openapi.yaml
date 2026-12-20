@@ -18,12 +18,13 @@ info:
 
     ## Rate Limiting
 
-    API requests are rate limited based on your API key configuration.
-    Rate limit headers are included in all responses:
+    MCP requests use a rolling 60-second limit per organization and API key.
+    Rate-limited responses include these headers:
 
     - `X-RateLimit-Limit`: Maximum requests per minute
     - `X-RateLimit-Remaining`: Remaining requests in the current window
-    - `X-RateLimit-Reset`: Unix timestamp when the window resets
+    - `X-RateLimit-Reset`: Unix timestamp of the next quota release
+    - `Retry-After`: Seconds until retry, rounded up (HTTP 429 only)
 
   contact:
     name: GatewayOps Support

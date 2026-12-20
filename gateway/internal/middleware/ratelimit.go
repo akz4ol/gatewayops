@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/akz4ol/gatewayops/gateway/internal/response"
 	"github.com/rs/zerolog"
@@ -18,7 +19,7 @@ type RateLimiter interface {
 }
 
 // RateLimit returns middleware that enforces rate limits.
-func RateLimit(limiter RateLimiter, logger zerolog.Logger) func(http.Handler) http.Handler {
+func RateLimit(limiter RateLimiter, logger zerolog.Logger, defaultRPM int) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Get auth info for rate limit key
@@ -32,8 +33,8 @@ func RateLimit(limiter RateLimiter, logger zerolog.Logger) func(http.Handler) ht
 			// Rate limit key: org_id:key_id
 			key := fmt.Sprintf("%s:%s", authInfo.OrgID, authInfo.KeyID)
 			limit := authInfo.RateLimit
-			if limit == 0 {
-				limit = 1000 // Default 1000 requests per minute
+			if limit <= 0 {
+				limit = defaultRPM
 			}
 
 			allowed, remaining, resetSeconds, err := limiter.Allow(r.Context(), key, limit)
@@ -50,7 +51,7 @@ func RateLimit(limiter RateLimiter, logger zerolog.Logger) func(http.Handler) ht
 			// Set rate limit headers
 			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(limit))
 			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(remaining))
-			w.Header().Set("X-RateLimit-Reset", strconv.Itoa(resetSeconds))
+			w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Unix()+int64(resetSeconds), 10))
 
 			if !allowed {
 				logger.Warn().
