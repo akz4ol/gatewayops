@@ -2,6 +2,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -91,6 +92,10 @@ func Load() (*Config, error) {
 	// Demo mode defaults to true in development, false in production
 	demoModeDefault := env != "production"
 
+	defaultRPM, err := strconv.Atoi(getEnv("RATE_LIMIT_DEFAULT_RPM", "1000"))
+	if err != nil || defaultRPM <= 0 {
+		return nil, fmt.Errorf("RATE_LIMIT_DEFAULT_RPM must be a positive integer")
+	}
 	cfg := &Config{
 		Server: ServerConfig{
 			Port:            getEnv("PORT", "8080"),
@@ -120,7 +125,7 @@ func Load() (*Config, error) {
 			BcryptCost: getIntEnv("API_KEY_BCRYPT_COST", 12),
 		},
 		RateLimit: RateLimitConfig{
-			DefaultRPM: getIntEnv("RATE_LIMIT_DEFAULT_RPM", 1000),
+			DefaultRPM: defaultRPM,
 			Burst:      getIntEnv("RATE_LIMIT_BURST", 50),
 		},
 		Logging: LoggingConfig{

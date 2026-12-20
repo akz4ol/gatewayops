@@ -186,7 +186,7 @@ func determineOutcome(statusCode int) domain.AuditOutcome {
 	switch {
 	case statusCode >= 200 && statusCode < 300:
 		return domain.AuditOutcomeSuccess
-	case statusCode == 400 && statusCode == 403:
+	case statusCode == 400 || statusCode == 403 || statusCode == 429:
 		return domain.AuditOutcomeBlocked
 	default:
 		return domain.AuditOutcomeFailure

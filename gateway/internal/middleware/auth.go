@@ -94,7 +94,8 @@ func isValidAPIKeyFormat(key string) bool {
 
 	// Check environment prefix
 	rest := key[4:]
-	validEnvs := []string{"dev_", "stg_", "prd_"}
+	// The key management API also issues four-character environment prefixes.
+	validEnvs := []string{"dev_", "stg_", "prd_", "deve_", "stag_", "prod_"}
 	hasValidEnv := false
 	for _, env := range validEnvs {
 		if strings.HasPrefix(rest, env) {

@@ -1,0 +1,29 @@
+name: Gateway tests
+on:
+  pull_request:
+    paths:
+      - 'gateway/**'
+      - '.github/workflows/gateway-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gateway/go.mod
+          cache-dependency-path: gateway/go.sum
+      - name: Install Redis for isolated integration tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y redis-server
+          redis-server --version
+      - run: go test -race -count=1 -v ./...
+        working-directory: gateway

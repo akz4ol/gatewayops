@@ -8,24 +8,24 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"github.com/akz4ol/gatewayops/gateway/internal/domain"
 	"github.com/akz4ol/gatewayops/gateway/internal/middleware"
 	"github.com/akz4ol/gatewayops/gateway/internal/repository"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 )
 
 // APIKeyHandler handles API key management HTTP requests.
 type APIKeyHandler struct {
-	logger   zerolog.Logger
-	repo     *repository.APIKeyRepository
-	demoMode bool
+	logger     zerolog.Logger
+	repo       *repository.APIKeyRepository
+	defaultRPM int
 }
 
 // NewAPIKeyHandler creates a new API key handler.
-func NewAPIKeyHandler(logger zerolog.Logger, repo *repository.APIKeyRepository, demoMode bool) *APIKeyHandler {
-	return &APIKeyHandler{logger: logger, repo: repo, demoMode: demoMode}
+func NewAPIKeyHandler(logger zerolog.Logger, repo *repository.APIKeyRepository, defaultRPM int) *APIKeyHandler {
+	return &APIKeyHandler{logger: logger, repo: repo, defaultRPM: defaultRPM}
 }
 
 // List returns all API keys for the authenticated organization.
@@ -166,7 +166,7 @@ func (h *APIKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		req.Environment = "development"
 	}
 	if req.RateLimit <= 0 {
-		req.RateLimit = 100
+		req.RateLimit = h.defaultRPM
 	}
 	if len(req.Permissions) == 0 {
 		req.Permissions = []string{"mcp:*"}
@@ -363,7 +363,7 @@ func (h *APIKeyHandler) Rotate(w http.ResponseWriter, r *http.Request) {
 	var oldKey *domain.APIKey
 	environment := "production"
 	permissions := []string{"mcp:*"}
-	rateLimit := 1000
+	rateLimit := h.defaultRPM
 	name := "Rotated Key"
 
 	if h.repo != nil {

@@ -76,7 +76,7 @@ func main() {
 	apiKeyRepo := repository.NewAPIKeyRepository(postgres.DB)
 
 	// Initialize auth store
-	authStore := auth.NewStore(postgres.DB, logger)
+	authStore := auth.NewStore(apiKeyRepo, cfg.Server.DemoMode)
 
 	// Initialize rate limiter
 	rateLimiter := ratelimit.NewLimiter(redis, logger)
@@ -107,7 +107,7 @@ func main() {
 	mcpHandler := handler.NewMCPHandler(cfg, logger, traceRepo)
 	traceHandler := handler.NewTraceHandler(logger, traceRepo, cfg.Server.DemoMode)
 	costHandler := handler.NewCostHandler(logger, costRepo, cfg.Server.DemoMode)
-	apiKeyHandler := handler.NewAPIKeyHandler(logger, apiKeyRepo, cfg.Server.DemoMode)
+	apiKeyHandler := handler.NewAPIKeyHandler(logger, apiKeyRepo, cfg.RateLimit.DefaultRPM)
 	metricsHandler := handler.NewMetricsHandler(logger)
 	docsHandler := handler.NewDocsHandler(logger, openAPISpec)
 	safetyHandler := handler.NewSafetyHandler(logger, injectionDetector)

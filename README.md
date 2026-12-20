@@ -122,6 +122,28 @@ Environment variables (see `.env.example`):
 | `CLICKHOUSE_DSN` | - | ClickHouse connection string |
 | `RATE_LIMIT_DEFAULT_RPM` | `1000` | Default requests per minute |
 
+### MCP rate limits
+
+The gateway uses the stored key limit, falling back to a positive
+`RATE_LIMIT_DEFAULT_RPM` for new keys without a limit and synthetic demo keys.
+Only demo mode accepts unknown, correctly formatted keys. Each key has its own
+quota. Normal MCP requests have a hard RPM cap with no additional burst allowance.
+The separate `AllowWithBurst` helper takes an explicit allowance.
+
+Redis admits a request only if fewer than the limit were admitted in the
+preceding 60 seconds. An admission expires exactly 60 seconds later. Rejected
+requests do not extend the wait. HTTP 429 includes `Retry-After` in seconds
+and `X-RateLimit-Reset` as a Unix timestamp. The existing fail-open policy
+allows traffic if Redis is unavailable.
+
+The rolling window uses new `ratelimit:v2:` sorted sets. Deploy gateway
+instances together to avoid splitting quota between versions. Existing
+counter history does not carry over on the first deployment.
+
+Run `cd gateway && go test -race ./...` with `redis-server` on PATH.
+Redis tests start private instances on Unix sockets and skip when the binary
+is missing.
+
 ## Related Repositories
 
 | Repository | Purpose |
